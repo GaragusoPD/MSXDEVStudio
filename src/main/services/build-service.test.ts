@@ -7,6 +7,7 @@ import { REAL_MSXGL, emulatorConfigured, hasMsxgl, scratchRoot } from './__fixtu
 import type { BuildFinished, ConversionResult, IpcEvents, OpenProject } from '../../shared/ipc'
 import { defaultProject } from '../../shared/msxproj'
 import { BuildService, type BuildDeps } from './build-service'
+import { buildStamp, needsFullRebuild, writeBuildStamp } from './build'
 import { createProject, resolveNodeBinary, saveProject } from './project'
 
 // The same real MSXgl checkout the other suites use. Never referenced from
@@ -291,6 +292,31 @@ describe('BuildService.kill', () => {
     },
     BUILD_TIMEOUT
   )
+
+  it('leaves the next build a full one: a killed compiler may have left half a .rel newer than its source', async () => {
+    // A build.js that starts writing out/main.rel, as the compiler does, and is killed there.
+    const msxgl = mkdtempSync(join(tmpdir(), 'fake-msxgl-'))
+    tmpDirs.push(msxgl)
+    mkdirSync(join(msxgl, 'engine/script/js'), { recursive: true })
+    writeFileSync(
+      join(msxgl, 'engine/script/js/build.js'),
+      `require('fs').mkdirSync('out', { recursive: true })\nrequire('fs').writeFileSync('out/main.rel', 'XL2\\nH 9 areas')\nconsole.log('compiling')\nsetTimeout(() => {}, 60000)\n`
+    )
+    const open = fakeProject()
+    // A good build before this one: its .rel files, and the stamp that vouches for them.
+    mkdirSync(join(open.root, 'out'), { recursive: true })
+    writeFileSync(join(open.root, 'out/other.rel'), 'XL2\n')
+    writeBuildStamp(open.root, buildStamp(open.root, open.project))
+    expect(needsFullRebuild(open.root, buildStamp(open.root, open.project))).toBe(false)
+
+    const test = harness(open, { msxglPath: () => msxgl, nodeOverride: () => process.execPath })
+    const running = test.service.start('build')
+    for (let i = 0; i < 100 && !test.output().includes('compiling'); i++) await wait(50)
+    test.service.kill()
+    expect((await running).message).toBe('Build canceled.')
+
+    expect(needsFullRebuild(open.root, buildStamp(open.root, open.project)), 'the next build must not trust out/').toBe(true)
+  })
 
   it('is a no-op when nothing is running', () => {
     expect(() => harness({} as OpenProject).service.kill()).not.toThrow()

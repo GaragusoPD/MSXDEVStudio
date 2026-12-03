@@ -15,6 +15,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync
 } from 'node:fs'
@@ -142,6 +143,14 @@ export function needsFullRebuild(root: string, stamp: string): boolean {
 export function writeBuildStamp(root: string, stamp: string): void {
   mkdirSync(join(root, 'out'), { recursive: true })
   writeFileSync(join(root, 'out', STAMP_FILE), stamp)
+}
+
+/**
+ * Says the `.rel`s in `out/` can no longer be trusted, so the next build is a
+ * full one (`needsFullRebuild` finds `.rel`s and no stamp).
+ */
+export function removeBuildStamp(root: string): void {
+  rmSync(join(root, 'out', STAMP_FILE), { force: true })
 }
 
 // ── output ──────────────────────────────────────────────────────────────────

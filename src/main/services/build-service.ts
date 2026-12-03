@@ -33,6 +33,7 @@ import {
   exitCodeMessage,
   needsFullRebuild,
   parseProblem,
+  removeBuildStamp,
   resolveArtifacts,
   runnableArtifact,
   stripAnsi,
@@ -151,7 +152,14 @@ export class BuildService {
     const result = await this.run(node, args, open.root, open.project, conversionProblems(conversions))
     // After the build: a rebuild's clean step wipes out/ (stamp included), so a
     // stamp written before the spawn would force full rebuilds forever after.
-    if (command !== 'clean') writeBuildStamp(open.root, stamp)
+    // Not after a cancel: the compiler was killed where it stood, perhaps half
+    // way through writing a `.rel`, which is then newer than its source — the
+    // incremental build (CompileSkipOld) would keep it, and every build after
+    // fail to link until a Rebuild. Without a stamp the next build is a full one.
+    if (command !== 'clean') {
+      if (this.killed) removeBuildStamp(open.root)
+      else writeBuildStamp(open.root, stamp)
+    }
     if (result.ok && webmsx) await this.launchWebmsx(open, result.artifacts)
     return result
   }
