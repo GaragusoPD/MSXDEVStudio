@@ -62,7 +62,7 @@ Fields: name (→ folder + `.msxproj` + main C file), location, machine, target
 DOS1, DOS2, BIN — "all targets" expander for the rest), template.
 
 Creates: `main.c` (from `<msxgl>/projects/template/template.c`, or
-`template_msx2` variant for machine ≥ 2), `msxgl_config.h` (copied verbatim from the
+`template_msx2` variant for a machine range without MSX1: `1`, `12` and `122P` boot on an MSX1, so they keep the plain template), `msxgl_config.h` (copied verbatim from the
 same template — v1 exposes no UI for it; users edit it as C in Monaco),
 `<name>.msxproj`, generated `project_config.js`, `content/` (empty, for generated
 asset headers), `.gitignore` (`out/`, `emul/`, `.msxdevstudio/`), and 2-line
