@@ -122,6 +122,17 @@ describe('agentGuideFiles', () => {
     expect(guide('2')).not.toContain('which includes MSX1')
   })
 
+  it('gives every range that includes MSX1 the 16 KB VRAM calls of its MSX1 template', () => {
+    for (const machine of ['1', '12', '122P']) {
+      expect(guide(machine)).toContain('VDP_WriteVRAM_16K(g_MyMap_Background')
+      expect(guide(machine)).not.toContain('g_ScreenLayoutHigh, 32 * 24')
+    }
+    expect(guide('122P')).toContain('came from MSXgl\'s MSX1 template')
+    expect(guide('1')).not.toContain('came from MSXgl\'s MSX1 template')
+    expect(guide('2')).toContain('VDP_WriteVRAM(g_MyMap_Background, g_ScreenLayoutLow, g_ScreenLayoutHigh, 32 * 24)')
+    expect(guide('2')).not.toContain('Use the `_16K` VRAM calls')
+  })
+
   it('says which files are resources, that two may not share an output, and that a failed export is a Problem', () => {
     for (const machine of ['1', '2']) {
       const text = guide(machine)

@@ -23,6 +23,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { NewProjectRequest, OpenProject } from '../../shared/ipc'
+import { includesMsx1 } from '../../shared/msxgl-consts'
 import { agentGuideFiles } from './agent-guide'
 import {
   generateProjectConfig,
@@ -123,9 +124,13 @@ export function loadProject(root: string): OpenProject | null {
 
 // ── new project ─────────────────────────────────────────────────────────────
 
-/** MSX1 keeps the plain template; everything newer gets the MSX2 one. */
+/**
+ * A machine range that includes MSX1 gets the plain template; the rest get the
+ * MSX2 one, whose SCREEN 5, 128 KB VRAM addressing and bitmap print write
+ * V9938 registers that a TMS9918 takes as R#0–R#7.
+ */
 export function templateDirFor(machine: string): string {
-  return machine === '1' ? 'template' : 'template_msx2'
+  return includesMsx1(machine) ? 'template' : 'template_msx2'
 }
 
 /** Exported for the examples browser's fork (Spec 12) — a forked sample needs the same launchers. */
