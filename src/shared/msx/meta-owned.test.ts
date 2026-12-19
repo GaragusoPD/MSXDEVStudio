@@ -116,13 +116,29 @@ describe('moving cells', () => {
     expect(movingCells({ ...doc, holes: [true, false, false, false, false, false] })).toEqual([1])
   })
 
-  it('are capped at a window’s 16 tiles', () => {
+  it('are not held to an animation file’s 16 tiles: a figure may move most of itself', () => {
     const doc = normalizeOwnedMeta({
       width: 5,
       height: 4,
       frames: [{ tiles: new Array(20).fill(tile(1)) }, { tiles: new Array(20).fill(tile(2)) }]
     })
-    expect(validateOwnedMeta(doc).join()).toMatch(/20 tiles change between poses/)
+    expect(movingCells(doc)).toHaveLength(20)
+    expect(validateOwnedMeta(doc)).toEqual([])
+  })
+
+  it('are refused past what the C can count: 255 tiles a window, poses within 16-bit offsets', () => {
+    const all = normalizeOwnedMeta({
+      width: 16,
+      height: 16,
+      frames: [{ tiles: new Array(256).fill(tile(1)) }, { tiles: new Array(256).fill(tile(2)) }]
+    })
+    expect(validateOwnedMeta(all).join()).toMatch(/256 tiles change between poses; a window holds at most 255/)
+    const long = normalizeOwnedMeta({
+      width: 8,
+      height: 5,
+      frames: Array.from({ length: 205 }, (_, i) => ({ tiles: new Array(40).fill(tile(i & 1)) }))
+    })
+    expect(validateOwnedMeta(long).join()).toMatch(/205 poses of 40 moving tiles are 65600 bytes/)
   })
 })
 
@@ -205,6 +221,30 @@ describe('attaching an animated meta', () => {
     expect(defines).toContain('#define G_TILES_ANIM_TORCH_SLOT 8')
     expect(defines).toContain('#define G_TILES_ANIM_TORCH_FRAMES 3')
     expect(defines).toContain('#define G_TILES_ANIM_TORCH_TILES 2')
+  })
+
+  it('a window wider than 16 tiles survives the tileset’s save and load, and plays at its full length', () => {
+    const GHOUL = 'res/ghoul.meta-tiles.json'
+    const ghoul = normalizeOwnedMeta({
+      version: 3,
+      mode: 'sc2',
+      width: 7,
+      height: 3,
+      frames: [0, 0x80].map((high) => ({ tiles: Array.from({ length: 21 }, (_, i) => tile(high | (i + 1))), duration: 30 })),
+      export: { name: 'g_Ghoul', format: 'c', out: 'content/ghoul.h' }
+    })
+    expect(validateOwnedMeta(ghoul)).toEqual([])
+    const attached = attach(tileset(8), GHOUL, ghoul, 'g_Ghoul')
+    // Read back as a build reads it: from the saved file, nothing open.
+    const doc = parseResource('res/main.tiles.json', serializeResource({ kind: 'tiles', doc: attached })).doc as TilesDoc
+    const window = doc.animations.find((binding) => binding.path === GHOUL)!
+    expect([window.slot, window.width, window.height]).toEqual([8, 21, 1])
+    expect(doc.metas[0].cells).toEqual(Array.from({ length: 21 }, (_, i) => 8 + i))
+    expect(validateTiles(doc)).toEqual([])
+    const files = renderResourceFiles({ kind: 'tiles', doc }, 'res/main.tiles.json', { name: 'g_Tiles', format: 'c', out: 'content/tiles.h', helpers: true })
+    expect(files.header).toContain('#define G_TILES_ANIM_GHOUL_TILES 21')
+    expect(files.source).toContain('VDP_LoadPattern_GM2(g_Ghoul_Patterns + (u16)frame * 168, 21, 8);')
+    expect(files.source).toMatch(/g_Tiles_AnimInfo\[\] =\n\{\n\t0x08, 0x15, 0x02,/)
   })
 
   it('keeps its window across refreshes, and moves it when more cells start to move', () => {

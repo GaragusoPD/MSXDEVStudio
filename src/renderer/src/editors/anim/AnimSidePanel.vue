@@ -151,6 +151,9 @@ function openTileset(path: string): void {
       >
         {{ moving }} tile{{ moving === 1 ? '' : 's' }} change between poses — the window each tileset gives it.
         A step writes {{ stepBytes(anim) }} bytes of VRAM, only on the frames a pose changes, and moves every copy at once.
+        <template v-if="moving > MAX_ANIM_CELLS">
+          Past {{ MAX_ANIM_CELLS }} tiles that can take more than a third of an MSX1 frame: keep other big steps off the same frame.
+        </template>
       </p>
       <p
         v-else
