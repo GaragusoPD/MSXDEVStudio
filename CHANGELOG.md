@@ -23,6 +23,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   black as ink until it is imported again, so a new meta-tile may not share a
   tile with older art that looks the same: that costs a tile, never a wrong
   picture.
+- **A meta-tile may move more than 16 tiles between poses.** The export used
+  to refuse one ("21 tiles change between poses; a meta-tile's window holds
+  at most 16"), a cap borrowed from animated tiles, where 16 keeps a step
+  under a third of an MSX1 frame. For a big figure that moves much of itself
+  that is the game's call, so the window now holds as many tiles as the
+  tileset has room for, up to 255 (a byte in `_AnimInfo` and in MSXgl's
+  loaders). The pose editor says when a step passes 16 tiles. A tileset read
+  back from disk keeps such a window whole: it used to be cut to 16 tiles
+  while the meta's cells still pointed past it. Animated tiles
+  (`.anim-tiles.json`) keep their 16. Still refused: more than 255 moving
+  tiles, or poses whose tables pass 65,535 bytes, which the C reads with
+  16-bit offsets.
 
 ## [0.3.8] - 2026-11-17
 

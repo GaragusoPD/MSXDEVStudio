@@ -37,9 +37,12 @@ import {
 } from './tile'
 
 /**
- * Cells in one window. One step copies `cells × 16` bytes into each of three
- * banks, so 16 cells is 768 bytes — about a third of an MSX1 frame. Past that
- * an animation stops being a tile and wants to be a sprite.
+ * Cells in one `.anim-tiles.json`. One step copies `cells × 16` bytes into each
+ * of three banks, so 16 cells is 768 bytes — about a third of an MSX1 frame.
+ * Past that an animation stops being a tile and wants to be a sprite or a
+ * meta-tile. A meta-tile's moving cells are not held to this: a big figure
+ * that moves much of itself is the game's call on frame time, and its window
+ * may be up to `MAX_WINDOW_CELLS` (`tile.ts`).
  */
 export const MAX_ANIM_CELLS = 16
 /** Frames per animation; the generated C counts them in a byte. */

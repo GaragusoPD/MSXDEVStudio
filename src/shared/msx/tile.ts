@@ -499,8 +499,14 @@ export function metaCellSlots(doc: TilesDoc): Set<number> {
   return slots
 }
 
-/** Animation windows are capped at 16 cells; see `MAX_ANIM_CELLS` in `tile-anim.ts`. */
-const MAX_WINDOW_CELLS = 16
+/**
+ * The most tiles one window in a tileset can hold: `_AnimInfo` stores the
+ * count in a byte, and MSXgl's `VDP_LoadPattern_GM2` takes it as a `u8`. A
+ * meta-tile's moving cells may fill that much; a `.anim-tiles.json` of its
+ * own is held to `MAX_ANIM_CELLS` (`tile-anim.ts`) when it is edited, not here,
+ * where a window is only read back.
+ */
+export const MAX_WINDOW_CELLS = 255
 
 /**
  * Reads attached animations back, dropping any entry that could not mean

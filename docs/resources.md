@@ -267,7 +267,10 @@ tiles, shared with identical art already in the set; the cells that **change
 between poses** get a window of their own that the tileset's `_Animate()`
 rewrites, exactly like an attached animation — so every copy animates in step,
 on screen or not, for nothing per copy, and a big house with a smoking chimney
-only rewrites the chimney. Save the meta and every tileset it is attached to
+only rewrites the chimney. Unlike an animated tile's, that window is not held
+to 16 tiles: it may be as long as the tileset has room for (255 at most), and
+the pose editor says how many bytes of VRAM each step writes, which is the cost
+to weigh. Save the meta and every tileset it is attached to
 follows: tiles that still show the right art are kept, what changed is appended,
 and nothing else drawn with the tileset moves.
 

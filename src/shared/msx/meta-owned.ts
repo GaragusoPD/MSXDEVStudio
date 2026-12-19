@@ -36,6 +36,7 @@ import {
   blankTileEntry,
   isBanked,
   MAX_TILES,
+  MAX_WINDOW_CELLS,
   metaCellSlots,
   normalizeTiles,
   removeSharedTiles,
@@ -53,7 +54,6 @@ import {
   decodeTileEntry,
   DEFAULT_ANIM_DURATION,
   LOOP_CODE,
-  MAX_ANIM_CELLS,
   MAX_ANIM_DURATION,
   MAX_ANIM_FRAMES,
   tileAnimTables,
@@ -187,10 +187,18 @@ export function validateOwnedMeta(doc: OwnedMetaDoc): string[] {
     if (frame.tiles.length !== cells) problems.push(`Pose ${index}: ${frame.tiles.length} tiles, expected ${cells}`)
     if (frame.duration < 1 || frame.duration > MAX_ANIM_DURATION) problems.push(`Pose ${index}: duration ${frame.duration} outside 1..${MAX_ANIM_DURATION}`)
   })
+  // What moves is not capped at an .anim-tiles.json's 16 (`MAX_ANIM_CELLS`):
+  // how much of a figure moves, against the frame time a step takes, is the
+  // game's call. The limits left are the C's: a window's tile count is a byte,
+  // and a pose's offset into _Patterns/_Colors is `(u16)frame * moving * 8`.
   const moving = movingCells(doc).length
-  if (moving > MAX_ANIM_CELLS) {
+  if (moving > MAX_WINDOW_CELLS) {
+    problems.push(`${moving} tiles change between poses; a window holds at most ${MAX_WINDOW_CELLS} — keep one cell the same in every pose`)
+  }
+  const poseBytes = doc.frames.length * moving * TILE_SIZE
+  if (poseBytes > 0xffff) {
     problems.push(
-      `${moving} tiles change between poses; a meta-tile's window holds at most ${MAX_ANIM_CELLS} — keep what moves smaller, or split the meta`
+      `${doc.frames.length} poses of ${moving} moving tiles are ${poseBytes} bytes of patterns; the C reads them with 16-bit offsets, at most 65535 — fewer poses, or less that moves`
     )
   }
   return problems
