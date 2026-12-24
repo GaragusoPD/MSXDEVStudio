@@ -59,6 +59,15 @@ describe('displayModesFor', () => {
     expect(displayModesFor('vn', '1')).not.toContain('sc5')
   })
 
+  it('offers only MSX1 modes when the machine range includes MSX1', () => {
+    for (const machine of ['12', '122P'] as const) {
+      expect(displayModesFor('text', machine)).toEqual(displayModesFor('text', '1'))
+      expect(displayModesFor('platformer', machine)).toEqual(displayModesFor('platformer', '1'))
+      expect(displayModesFor('vn', machine)).toEqual(displayModesFor('vn', '1'))
+    }
+    expect(displayModesFor('platformer', '22P')).toEqual(displayModesFor('platformer', '2'))
+  })
+
   it('never offers SCREEN 0 on an action kit', () => {
     for (const kit of ['platformer', 'side-scroll', 'vert-scroll', 'top-down'] as const) {
       expect(displayModesFor(kit, '2').some((mode) => mode.startsWith('sc0'))).toBe(false)
@@ -74,6 +83,8 @@ describe('defaultDisplayMode', () => {
     expect(defaultDisplayMode('platformer', '2')).toBe('sc4')
     expect(defaultDisplayMode('vn', '1')).toBe('sc2')
     expect(defaultDisplayMode('vn', '2')).toBe('sc5')
+    expect(defaultDisplayMode('platformer', '122P')).toBe('sc2')
+    expect(defaultDisplayMode('vn', '12')).toBe('sc2')
   })
 })
 

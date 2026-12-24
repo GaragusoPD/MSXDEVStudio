@@ -4,7 +4,7 @@
  * import this. Disk work lives in `main/services/game-kit.ts`.
  */
 
-import type { Machine } from './msxgl-consts'
+import { includesMsx1, type Machine } from './msxgl-consts'
 import { defaultProject } from './msxproj'
 
 /** Authored kit C (everything except `main.c`) lives here, parallel to `res/`. */
@@ -79,10 +79,6 @@ const MSX2_GRAPHIC: DisplayMode[] = ['sc1', 'sc2', 'sc3', 'sc4', 'sc5', 'sc6', '
 
 const ACTION_KITS: readonly GameKitId[] = ['platformer', 'side-scroll', 'vert-scroll', 'top-down', 'chunky']
 
-export function isMsx1(machine: string): boolean {
-  return machine === '1'
-}
-
 export function isGraphicKit(kit: GameKitId): boolean {
   return kit !== 'text'
 }
@@ -143,7 +139,7 @@ export function displayColumns(mode: DisplayMode): number {
 }
 
 export function displayModesFor(kit: GameKitId, machine: Machine): DisplayMode[] {
-  const msx1 = isMsx1(machine)
+  const msx1 = includesMsx1(machine)
   if (kit === 'text') return msx1 ? ['sc0w40'] : ['sc0w40', 'sc0w80']
   // The chunky kit *is* SCREEN 3 — its whole loop is that framebuffer — and the
   // mode is MSX1 hardware, so every machine can run it.
@@ -160,8 +156,8 @@ export function displayModesFor(kit: GameKitId, machine: Machine): DisplayMode[]
 export function defaultDisplayMode(kit: GameKitId, machine: Machine): DisplayMode {
   if (kit === 'text') return 'sc0w40'
   if (kit === 'chunky') return 'sc3'
-  if (kit === 'vn') return isMsx1(machine) ? 'sc2' : 'sc5'
-  return isMsx1(machine) ? 'sc2' : 'sc4'
+  if (kit === 'vn') return includesMsx1(machine) ? 'sc2' : 'sc5'
+  return includesMsx1(machine) ? 'sc2' : 'sc4'
 }
 
 export function defaultScreens(kit: GameKitId): ScreenId[] {

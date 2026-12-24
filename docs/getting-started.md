@@ -60,8 +60,9 @@ first time.
 
 **New Project** on the Welcome tab, or File ▸ New Project, is the thin
 hello-world path: a name, a location and a machine. MSXDEVStudio copies
-MSXgl's own project template — the plain one for MSX1, `template_msx2` for
-anything newer — giving you `main.c` and `msxgl_config.h`, and writes a
+MSXgl's own project template — the plain one for any machine range that
+includes MSX1 (MSX1, MSX1 + MSX2, MSX1 + MSX2 + MSX2+), `template_msx2` for
+the rest — giving you `main.c` and `msxgl_config.h`, and writes a
 `.msxproj` beside them. The defaults are a 32 KB ROM for MSX1 with the
 `system`, `bios`, `vdp`, `print`, `input` and `memory` engine modules; all
 of it is changeable in [Project settings](project-settings.md).

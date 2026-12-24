@@ -13,9 +13,14 @@ import {
   isBitmapMode,
   type NewGameRequest
 } from '../../shared/game-kit'
+import { includesMsx1 } from '../../shared/msxgl-consts'
 import type { MsxProject } from '../../shared/msxproj'
 
-/** Sprite mode 1 is MSX1's; everything newer gets mode 2 (same split as `templateDirFor`). */
+/**
+ * Sprite mode 1 is MSX1's; everything newer gets mode 2. A range that includes
+ * MSX1 (`12`, `122P`) is described with mode 2 and a caveat (the sprite
+ * section), so this is narrower than `includesMsx1`.
+ */
 const isMsx1 = (machine: string): boolean => machine === '1'
 
 /**
@@ -41,6 +46,9 @@ function agentGuide(
   kit?: Pick<NewGameRequest, 'kit' | 'audio' | 'displayMode'>
 ): string {
   const msx1 = isMsx1(project.machine)
+  // The VRAM calls follow msxgl_config.h, which comes from the template:
+  // VDP_VRAM_ADDR_14 for every range that includes MSX1 (`templateDirFor`).
+  const vram16k = includesMsx1(project.machine)
   const path = msxglPath.split('\\').join('/')
   return `# ${project.name}
 
@@ -184,7 +192,7 @@ VDP_SetMode(VDP_MODE_GRAPHIC2);                  // SCREEN 2
 VDP_LoadPattern_GM2(g_MyTiles_Patterns, 64, 0);  // 64 tiles from tile 0
 VDP_LoadColor_GM2(g_MyTiles_Colors, 64, 0);
 ${
-  msx1
+  vram16k
     ? `VDP_WriteVRAM_16K(g_MyMap_Background, g_ScreenLayoutLow, 32 * 24);`
     : `VDP_WriteVRAM(g_MyMap_Background, g_ScreenLayoutLow, g_ScreenLayoutHigh, 32 * 24);`
 }
@@ -204,13 +212,26 @@ forms. \`count\` is a **tile count**
 SCREEN 1 there are no banks to mirror — write the tables directly instead of
 using the \`_GM2\` helpers.
 ${
-  msx1
+  vram16k
     ? `
-**Use the \`_16K\` VRAM calls.** This project is MSX1, so \`VDP_VRAM_ADDR_14\` is in
+**Use the \`_16K\` VRAM calls.** ${
+        msx1 ? 'This project is MSX1' : `\`Machine\` \`${project.machine}\` includes MSX1`
+      }, so \`VDP_VRAM_ADDR_14\` is in
 force and \`g_ScreenLayoutHigh\` does not exist — the four-argument
 \`VDP_WriteVRAM(src, destLow, destHigh, count)\` is for MSX2's 17-bit addressing.
 It compiles cleanly here and silently writes nothing useful. Use
-\`VDP_WriteVRAM_16K(src, dest, count)\` and \`VDP_Poke_16K(value, dest)\`.
+\`VDP_WriteVRAM_16K(src, dest, count)\` and \`VDP_Poke_16K(value, dest)\`.${
+        msx1
+          ? ''
+          : `
+
+This project's \`msxgl_config.h\` came from MSXgl's MSX1 template, so the ROM
+boots on the MSX1 half of the range. Keep \`VDP_VRAM_ADDR_14\` and the
+\`PRINT_USE_BITMAP\`/\`_VRAM\`/\`_FX_*\` options FALSE: with them MSXgl writes
+V9938 registers (R#8 and up) even on an MSX1, and the TMS9918 takes those
+writes as R#0–R#7 — a blank screen, garbage tables or a flickering border.
+MSXgl's \`config_validate.h\` corrects them only when \`Machine\` is \`1\`.`
+      }
 `
     : ''
 }
@@ -342,7 +363,7 @@ void main(void)
 
     g_MyTiles_Load();                 // not VDP_LoadPattern_GM2 — this tileset differs per bank
 ${
-  msx1
+  vram16k
     ? `    VDP_WriteVRAM_16K(g_MyLevel_Background, g_ScreenLayoutLow, 32 * 24);`
     : `    VDP_WriteVRAM(g_MyLevel_Background, g_ScreenLayoutLow, g_ScreenLayoutHigh, 32 * 24);`
 }
@@ -836,7 +857,7 @@ the colours of the *slot's* group, so draw the poses for that pair:
 
 \`\`\`c
 ${
-  msx1
+  vram16k
     ? `VDP_WriteVRAM_16K(g_MyTiles_Patterns + pose * 8, g_ScreenPatternLow + slot * 8, 8);`
     : `VDP_WriteVRAM(g_MyTiles_Patterns + pose * 8, g_ScreenPatternLow + slot * 8, g_ScreenPatternHigh, 8);`
 }

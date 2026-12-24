@@ -14,9 +14,11 @@ import {
   reloadProject,
   saveProject,
   scanLibModules,
+  templateDirFor,
   writeGeneratedConfig,
   writeIdeState
 } from './project'
+import { MSX_MACHINES } from '../../shared/msxgl-consts'
 import { normalizeProject } from '../../shared/msxproj'
 
 // The same real MSXgl checkout `toolchain.test.ts` uses. Never referenced from
@@ -41,6 +43,23 @@ afterEach(() => {
 function mtimeNs(path: string): bigint {
   return statSync(path, { bigint: true }).mtimeNs
 }
+
+describe('templateDirFor', () => {
+  it('gives every machine range that includes MSX1 the plain template', () => {
+    const dirs = Object.fromEntries(MSX_MACHINES.map((m) => [m.value, templateDirFor(m.value)]))
+    expect(dirs).toEqual({
+      '1': 'template',
+      '2': 'template_msx2',
+      '2P': 'template_msx2',
+      TR: 'template_msx2',
+      '12': 'template',
+      '22P': 'template_msx2',
+      '122P': 'template',
+      '2K': 'template_msx2',
+      '0': 'template_msx2'
+    })
+  })
+})
 
 describe('createProject', () => {
   it.runIf(hasMsxgl)('scaffolds a complete, buildable project layout from the MSX1 template', () => {
@@ -89,6 +108,21 @@ describe('createProject', () => {
       readFileSync(join(REAL_MSXGL, 'projects/template_msx2/template.c'), 'utf-8')
     )
     expect(readFileSync(join(opened.root, 'project_config.js'), 'utf-8')).toContain('Machine = "2";')
+  })
+
+  it.runIf(hasMsxgl)('uses the MSX1 template when the machine range includes MSX1', () => {
+    const location = makeTmpDir('msxproj-122p-')
+    const opened = createProject(
+      { name: 'game122p', location, machine: '122P', target: 'ROM_32K', libModules: ['system'] },
+      REAL_MSXGL
+    )
+    expect(readFileSync(join(opened.root, 'main.c'), 'utf-8')).toBe(
+      readFileSync(join(REAL_MSXGL, 'projects/template/template.c'), 'utf-8')
+    )
+    const config = readFileSync(join(opened.root, 'msxgl_config.h'), 'utf-8')
+    expect(config).toMatch(/#define VDP_VRAM_ADDR\s+VDP_VRAM_ADDR_14/)
+    expect(config).toMatch(/#define PRINT_USE_BITMAP\s+FALSE/)
+    expect(readFileSync(join(opened.root, 'project_config.js'), 'utf-8')).toContain('Machine = "122P";')
   })
 
   it.runIf(hasMsxgl)('refuses to scaffold into a non-empty folder', () => {

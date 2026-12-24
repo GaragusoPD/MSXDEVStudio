@@ -21,6 +21,18 @@ export const MSX_MACHINES = [
 
 export type Machine = (typeof MSX_MACHINES)[number]['value']
 
+/**
+ * Whether the machine range includes MSX1 (`1`, `12`, `122P`). The ROM then has
+ * to boot on a TMS9918, and it does: MSXgl's run step starts C-BIOS MSX1 for
+ * the whole range (the lowest machine in it). So such a project gets the MSX1
+ * template and MSX1 screen modes. Multi-generation MSXgl builds (`MSX_12`,
+ * `MSX_122P`) keep MSX2 code compiled in (`MSX_VERSION >= MSX_2`), and
+ * `config_validate.h` corrects an MSX2 config only for `MSX_VERSION == MSX_1`.
+ */
+export function includesMsx1(machine: string): boolean {
+  return machine.startsWith('1')
+}
+
 /** Every target `setup_target.js` accepts, in its own order. */
 export const MSX_TARGETS = [
   { value: 'ROM_8K', label: 'ROM 8 KB (page 1)' },

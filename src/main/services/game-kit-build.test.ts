@@ -101,6 +101,12 @@ describe.runIf(runsBuilds)('every game kit builds against real MSXgl', () => {
   it('platformer, MSX1 SCREEN 2', () => expectClean(buildKit({ kit: 'platformer' })), BUILD_TIMEOUT)
 
   it(
+    'platformer, MSX1 + MSX2 + MSX2+ (MSX1 template, SCREEN 2)',
+    () => expectClean(buildKit({ kit: 'platformer', machine: '122P' })),
+    BUILD_TIMEOUT
+  )
+
+  it(
     'platformer with every screen and ayFX',
     () =>
       expectClean(
