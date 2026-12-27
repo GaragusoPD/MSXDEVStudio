@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - **Imported paintings and photos come out as pixel art.** The conversion
