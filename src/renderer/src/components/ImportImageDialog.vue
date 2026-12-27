@@ -6,11 +6,12 @@
  */
 import { computed, ref, watch } from 'vue'
 import { BITMAP_MODES, MODES, TILE_MODES, isTileMode, type ScreenMode } from '../../../shared/msx/modes'
+import { TONE_RAMPS } from '../../../shared/msx/image-tones'
 import { countTiles } from '../../../shared/msx/tile-reduce'
 import { mapFromLayout, stampFresh } from '../../../shared/msx/map'
 import { bankedPackBlocker, MAX_TILES, packChosen, TILE_SIZE, type BankChoice } from '../../../shared/msx/tile'
 import { RESOURCE_DIR, defaultExport, serializeResource } from '../../../shared/msx/resource'
-import { useImageImport, type CropRect, type ImportResult } from '../composables/useImageImport'
+import { useImageImport, usesMsx1Palette, type CropRect, type ImportResult } from '../composables/useImageImport'
 import { useProjectStore } from '../stores/projectStore'
 import { useResourcesStore } from '../stores/resourcesStore'
 import Icon from './Icon.vue'
@@ -84,12 +85,15 @@ const emit = defineEmits<{ close: []; imported: [result: ImportResult, file: Fil
 
 const projectStore = useProjectStore()
 const resourcesStore = useResourcesStore()
-const importer = useImageImport({
-  mode: props.mode,
-  fitWidth: props.fitWidth,
-  fitHeight: props.fitHeight,
-  ...(props.preferCurrent && props.currentPalette ? { palette: props.currentPalette, freeEntries: props.freeEntries ?? [] } : {})
-})
+const importer = useImageImport(
+  {
+    mode: props.mode,
+    fitWidth: props.fitWidth,
+    fitHeight: props.fitHeight,
+    ...(props.preferCurrent && props.currentPalette ? { palette: props.currentPalette, freeEntries: props.freeEntries ?? [] } : {})
+  },
+  { suggest: true }
+)
 const beforeCanvas = ref<HTMLCanvasElement | null>(null)
 const afterCanvas = ref<HTMLCanvasElement | null>(null)
 const targetName = ref('imported')
@@ -124,6 +128,21 @@ const paletteChoice = computed({
     importer.options.freeEntries = value === 'share' && props.freeEntries ? [...props.freeEntries] : []
     importer.options.palette = locked ? [...props.currentPalette!] : (value as 'msx1' | 'optimized')
   }
+})
+
+// ── tones: what turns a painting or a photo into something that reads as pixel art ──
+
+const rampable = computed(() => usesMsx1Palette(importer.options))
+const rampChoice = computed({
+  get: (): string => TONE_RAMPS.find((ramp) => ramp.colors.join() === importer.options.ramp?.join())?.id ?? '',
+  set: (id: string) => {
+    const picked = TONE_RAMPS.find((ramp) => ramp.id === id)
+    importer.options.ramp = picked ? [...picked.colors] : null
+  }
+})
+const detailPercent = computed({
+  get: (): number => Math.round(importer.options.detail * 100),
+  set: (value: number) => (importer.options.detail = value / 100)
 })
 
 function paint(canvas: HTMLCanvasElement | null, image: ImageData | null): void {
@@ -462,10 +481,45 @@ function use(): void {
         <label>
           <span>Dither</span>
           <select v-model="importer.options.dither">
-            <option value="none">None</option>
+            <option value="none">None — flat areas, hard edges</option>
+            <option value="solid">Solid — flat areas, dots only where colours meet</option>
             <option value="bayer4">Bayer 4×4</option>
             <option value="floyd">Floyd–Steinberg</option>
           </select>
+        </label>
+        <label
+          v-if="rampable"
+          title="Redraws the whole picture in one set of colours, by how light each part is. Best for a gray or dark picture."
+        >
+          <span>Tones</span>
+          <select v-model="rampChoice">
+            <option value="">The picture's own colours</option>
+            <option
+              v-for="ramp in TONE_RAMPS"
+              :key="ramp.id"
+              :value="ramp.id"
+            >{{ ramp.label }}</option>
+          </select>
+        </label>
+        <label title="Evens out the light so shapes in the dark and in the glare both show. 0 leaves the picture as it is.">
+          <span>Detail — {{ detailPercent ? `${detailPercent}%` : 'as it is' }}</span>
+          <input
+            v-model.number="detailPercent"
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+          >
+        </label>
+        <label
+          class="inline"
+          title="A dot that touches no other of its colour takes the colour beside it. Fewer specks, and fewer tiles."
+        >
+          <input
+            v-model="importer.options.removeStray"
+            type="checkbox"
+          >
+          <span>Remove stray dots</span>
         </label>
       </div>
 
@@ -744,6 +798,10 @@ select {
   background: var(--color-bg-tab-inactive);
   color: var(--color-text);
   font-size: 12px;
+}
+
+input[type='range'] {
+  width: 100%;
 }
 
 label.inline input[type='text'] {

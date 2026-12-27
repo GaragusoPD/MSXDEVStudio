@@ -7,8 +7,31 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- **Imported paintings and photos come out as pixel art.** The conversion
+  already chose the two best colours for each 8-dot row, but a dark picture
+  reached it with everything in its shadows on one side of the gap between
+  black and the next MSX1 colour, and came out as a black cut-out or, dithered,
+  as dots all over. The Import image dialog has four new settings:
+  - **Detail**, which evens out the light first, so shapes in the dark and in
+    the glare both show;
+  - **Tones**, which redraws a picture in one set of colours, dark to light
+    (Night, Moss, Blood, Gold, Stone, Ice, Dusk), wherever the result has the
+    MSX1 colours;
+  - **Dither: Solid**, flat areas with dots only where two colours meet (also in
+    the screen editor's own conversion);
+  - **Remove stray dots**, which also saves the tiles they cost.
+
+  In SCREEN 1/2/4 a painting or a photo starts on Solid, 50% detail and stray
+  dots removed. A picture of 48 colours or fewer is taken for pixel art and
+  starts with all of it off, as do the bitmap modes: at their own size those
+  convert exactly as before.
+
 ### Changed
 
+- **Large pictures are scaled down at the browser's best quality** before the
+  conversion, instead of its default, which skips source dots on a big reduction.
 - **Black is always the background in an imported picture.** In SCREEN 1/2/4
   a row that keeps black now has black as its paper and the other colour as
   its ink; it used to be ink whenever it was the most used colour, so most of
