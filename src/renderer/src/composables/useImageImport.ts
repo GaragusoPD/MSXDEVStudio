@@ -9,6 +9,7 @@
 
 import { onUnmounted, reactive, ref, shallowRef, toRaw, watch, type Ref } from 'vue'
 import type { LossReport, PaletteChoice, DitherMode } from '../../../shared/msx/quantize'
+import { looksDrawn } from '../../../shared/msx/image-tones'
 import { reduceTiles } from '../../../shared/msx/tile-reduce'
 import { MODES, type ScreenMode } from '../../../shared/msx/modes'
 import type { Rgb } from '../../../shared/msx/palette'
@@ -25,7 +26,15 @@ export interface ImportOptions {
   freeEntries?: number[]
   /** The part of the picked image to convert, in its own pixels; null for all of it. */
   crop?: CropRect | null
+  /** See `QuantizeOptions`: local contrast 0-1, one colour ramp for the whole picture, stray dots out. */
+  detail: number
+  ramp: number[] | null
+  removeStray: boolean
 }
+
+/** What a painting or a photo starts on in a two-colours-per-row mode; pixel art starts with everything off. */
+export const PAINTED_TONES = { dither: 'solid', detail: 0.5, removeStray: true } as const
+export const DRAWN_TONES = { dither: 'none', detail: 0, removeStray: false } as const
 
 export interface CropRect {
   x: number
@@ -91,6 +100,9 @@ export function fitToMode(image: ImageData, mode: ScreenMode, fitWidth?: number,
   const context = to.getContext('2d')
   if (!fromContext || !context) return image
   fromContext.putImageData(image, 0, 0)
+  // The default quality skips source pixels on a big reduction, and what it
+  // keeps by chance becomes noise once each row has two colours.
+  context.imageSmoothingQuality = 'high'
   context.drawImage(from, 0, 0, width, height)
   return context.getImageData(0, 0, width, height)
 }
@@ -110,7 +122,11 @@ export async function decode(file: Blob): Promise<ImageData> {
   }
 }
 
-export function useImageImport(initial: Partial<ImportOptions> = {}): ImageImport {
+/**
+ * `suggest`: set the dither, detail and stray-dot options from each picture
+ * picked (`PAINTED_TONES` or `DRAWN_TONES`) instead of leaving them as given.
+ */
+export function useImageImport(initial: Partial<ImportOptions> = {}, { suggest = false } = {}): ImageImport {
   const fileName = ref<string | null>(null)
   const source = ref<ImageData | null>(null)
   const converted = shallowRef<ImportResult | null>(null)
@@ -126,8 +142,22 @@ export function useImageImport(initial: Partial<ImportOptions> = {}): ImageImpor
     dither: initial.dither ?? 'none',
     fitWidth: initial.fitWidth,
     fitHeight: initial.fitHeight,
-    crop: initial.crop ?? null
+    crop: initial.crop ?? null,
+    detail: initial.detail ?? 0,
+    ramp: initial.ramp ? [...initial.ramp] : null,
+    removeStray: initial.removeStray ?? false
   })
+
+  /** What the options were last suggested for: the same kind again keeps what the user has set since. */
+  let suggestedFor: boolean | null = null
+  function suggestTones(): void {
+    if (!suggest || !source.value) return
+    const model = MODES[options.mode].colorModel
+    const painted = (model === 'row2' || model === 'group2') && !looksDrawn(source.value)
+    if (painted === suggestedFor) return
+    suggestedFor = painted
+    Object.assign(options, painted ? PAINTED_TONES : DRAWN_TONES)
+  }
 
   const worker = new Worker(new URL('../workers/quantize.worker.ts', import.meta.url), { type: 'module' })
   let nextId = 0
@@ -176,13 +206,31 @@ export function useImageImport(initial: Partial<ImportOptions> = {}): ImageImpor
       options: {
         ...raw,
         palette: Array.isArray(raw.palette) ? [...toRaw(raw.palette)] : raw.palette,
-        freeEntries: [...toRaw(raw.freeEntries ?? [])]
+        freeEntries: [...toRaw(raw.freeEntries ?? [])],
+        // Ramps are entries of the MSX1 palette; any other palette has other colours there.
+        ramp: raw.ramp && usesMsx1Palette(raw) ? [...toRaw(raw.ramp)] : null
       }
     }
     worker.postMessage(request, [data])
   }
 
-  watch(() => [options.mode, options.palette, options.dither, options.fitWidth, options.fitHeight, options.freeEntries, options.crop], convert)
+  // Before the conversion's own watcher, so a new mode converts once, with its options.
+  watch(() => options.mode, suggestTones, { flush: 'sync' })
+  watch(
+    () => [
+      options.mode,
+      options.palette,
+      options.dither,
+      options.fitWidth,
+      options.fitHeight,
+      options.freeEntries,
+      options.crop,
+      options.detail,
+      options.ramp,
+      options.removeStray
+    ],
+    convert
+  )
 
   // Whole tiles are swapped for their nearest kept neighbour, after the
   // conversion and on the main thread: about 20 ms for a screen.
@@ -207,6 +255,7 @@ export function useImageImport(initial: Partial<ImportOptions> = {}): ImageImpor
       fileName.value = file.name
       options.crop = null
       source.value = await decode(file)
+      suggestTones()
       convert()
     } catch (loadError) {
       error.value = loadError instanceof Error ? loadError.message : String(loadError)
@@ -239,6 +288,12 @@ export function useImageImport(initial: Partial<ImportOptions> = {}): ImageImpor
   onUnmounted(() => worker.terminate())
 
   return { fileName, source, options, result, converted, reduceTo, merged, busy, error, loadFile, reset, toImageData }
+}
+
+/** Whether a conversion comes out in the fixed MSX1 colours, by the mode or by choice: what a tone ramp needs. */
+export function usesMsx1Palette(options: Pick<ImportOptions, 'mode' | 'palette'>): boolean {
+  const { palette } = MODES[options.mode]
+  return palette === 'fixed' || (palette === 'grb333' && options.palette === 'msx1')
 }
 
 /** The part of `image` inside `crop`, clamped to it; the image itself when there is no crop. */

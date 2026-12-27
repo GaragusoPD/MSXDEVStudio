@@ -364,6 +364,9 @@ function patchExport(patch: Partial<ExportBlock>): void {
           <option value="none">
             None
           </option>
+          <option value="solid">
+            Solid (dots only where colours meet)
+          </option>
           <option value="bayer4">
             Bayer 4×4
           </option>

@@ -133,7 +133,7 @@ export function normalizeScreen(raw: unknown): ScreenDoc {
     height: size.height,
     source: String(input.source ?? ''),
     convert: {
-      dither: convert.dither === 'floyd' || convert.dither === 'bayer4' ? convert.dither : 'none',
+      dither: convert.dither === 'floyd' || convert.dither === 'bayer4' || convert.dither === 'solid' ? convert.dither : 'none',
       palette
     },
     retouch: Array.isArray(input.retouch) ? input.retouch.map((value) => Number(value) || 0) : [],

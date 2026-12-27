@@ -82,6 +82,15 @@ describe('acceptance: PNG → sc5 conversion + retouch survives reconversion', (
   })
 })
 
+describe('the saved dither setting', () => {
+  it('keeps every one the converter knows, and reads anything else as none', () => {
+    const saved = (dither: string): string =>
+      normalizeScreen({ ...createScreenDoc('sc5'), convert: { dither, palette: 'msx1' } }).convert.dither
+    for (const dither of ['none', 'solid', 'bayer4', 'floyd']) expect(saved(dither)).toBe(dither)
+    expect(saved('sparkle')).toBe('none')
+  })
+})
+
 describe('retouch tools', () => {
   it('setRetouchPixel replaces (not appends) a repeated coordinate', () => {
     const result = quantize(gradientImage(8, 8), { mode: 'sc5' })

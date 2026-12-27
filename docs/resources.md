@@ -199,7 +199,27 @@ green stays green and a gold stays yellow, a little lighter or darker, rather
 than turning into the blue or red closest in brightness; and a gray stays black,
 gray or white. **Dither: Floyd–Steinberg** or **Bayer 4×4** then mixes those two
 colours only, which is how a mid gray becomes black and white dots. Dithering
-costs tiles: almost every dithered cell is a tile of its own.
+costs tiles: almost every dithered cell is a tile of its own. **Solid** keeps
+areas flat and puts dots only where two colours meet, the way pixel art shades.
+
+Three more settings decide whether a painting or a photo comes out as pixel art
+or as a dark blot. The MSX1 palette has nothing between black and colours that
+are already fairly bright, so a dark picture loses everything in its shadows:
+
+- **Detail** evens out the light, so shapes in the dark and in the glare both
+  show. It keeps each part's hue; 0 leaves the picture as it is.
+- **Tones** redraws the whole picture in one set of colours by how light each
+  part is: *Night* (black, blues, white), *Moss*, *Blood*, *Gold*, *Stone*,
+  *Ice*, *Dusk*. It is how a gray picture gets a colour, and how several pictures
+  come to look like one set. Offered where the result has the MSX1 colours.
+- **Remove stray dots** drops the dots that touch no other of their colour,
+  which are mostly texture too fine for this size, and saves their tiles.
+
+In SCREEN 1/2/4 the dialog starts a painting or a photo on *Solid*, 50% detail
+and stray dots removed, and a picture that is already pixel art (48 colours or
+fewer) with all of it off, so it comes in as it was drawn. Bitmap modes start
+with all of it off. What you change stays when you pick another picture of the
+same kind.
 
 **Black is always the background.** Whenever a row keeps black, black is its
 paper and the other colour its ink, even where black is most of the row; an

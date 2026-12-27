@@ -8,10 +8,12 @@
  * hand-built RGBA buffer.
  */
 
+import { bringOutDetail, mapToRamp, removeStrayDots } from './image-tones'
 import { MODES, type ScreenMode } from './modes'
 import { colorDistance, grbToRgb, MSX1_PALETTE_RGB, nearestColor, rgbToGrb, type Rgb } from './palette'
 
-export type DitherMode = 'none' | 'bayer4' | 'floyd'
+/** 'solid' = flat areas, an ordered pattern only where two colours meet: how pixel art shades. */
+export type DitherMode = 'none' | 'solid' | 'bayer4' | 'floyd'
 /** 'msx1' = the fixed TMS9918A palette · 'optimized' = median cut · an array locks explicit GRB333 entries. */
 export type PaletteChoice = 'msx1' | 'optimized' | number[]
 
@@ -39,6 +41,12 @@ export interface QuantizeOptions {
    * pictures share one screen's sixteen colours without recolouring each other.
    */
   freeEntries?: number[]
+  /** 0-1: how much local contrast to bring out first (`bringOutDetail`). */
+  detail?: number
+  /** Redraw the picture in these palette entries, dark to light, and use no others (`mapToRamp`). */
+  ramp?: readonly number[] | null
+  /** Remove dots that touch no other of their colour (`removeStrayDots`). Meant for 'none' and 'solid'. */
+  removeStray?: boolean
 }
 
 export interface LossReport {
@@ -233,7 +241,7 @@ export function sharePalette(image: RgbaImage, palette: readonly number[], free:
 
 // ── main entry ──────────────────────────────────────────────────────────────
 
-export function quantize(image: RgbaImage, options: QuantizeOptions): QuantizeResult {
+export function quantize(source: RgbaImage, options: QuantizeOptions): QuantizeResult {
   const info = MODES[options.mode]
   const settings: Required<QuantizeOptions> = {
     mode: options.mode,
@@ -242,15 +250,29 @@ export function quantize(image: RgbaImage, options: QuantizeOptions): QuantizeRe
     colors: options.colors ?? Math.min(256, info.colors),
     reserveTransparent: options.reserveTransparent ?? info.palette !== 'rgb332',
     ditherStrength: options.ditherStrength ?? 32,
-    freeEntries: options.freeEntries ?? []
+    freeEntries: options.freeEntries ?? [],
+    detail: options.detail ?? 0,
+    ramp: options.ramp ?? null,
+    removeStray: options.removeStray ?? false
   }
-  const { rgb, grb } = resolvePalette(image, settings)
-  const skip = settings.reserveTransparent && rgb.length > 1 ? [0] : []
+  const detailed = bringOutDetail(source, settings.detail)
+  const { rgb, grb } = resolvePalette(detailed, settings)
+  const ramp = (settings.ramp ?? []).filter((index) => index < rgb.length)
+  const image = ramp.length > 1 ? mapToRamp(detailed, ramp.map((index) => rgb[index])) : detailed
+  const skip =
+    ramp.length > 1
+      ? rgb.map((_, index) => index).filter((index) => !ramp.includes(index))
+      : settings.reserveTransparent && rgb.length > 1
+        ? [0]
+        : []
 
   // Two colours per 8×1 span: the pair is chosen from the picture itself, not
   // cut afterwards out of a free sixteen-colour result (see `fitSpans`).
   if (info.colorModel === 'row2' || info.colorModel === 'group2') {
     const fitted = fitSpans(image, rgb, skip, settings)
+    if (settings.removeStray && removeStrayDots(fitted.indices, image.width, image.height, 8)) {
+      fitted.report.colorsUsed = new Set(fitted.indices).size
+    }
     return { width: image.width, height: image.height, indices: fitted.indices, palette: grb, rgb, report: fitted.report }
   }
 
@@ -271,8 +293,8 @@ export function quantize(image: RgbaImage, options: QuantizeOptions): QuantizeRe
       let b = image.data[pixel + 2]
       const key = (r << 16) | (g << 8) | b
 
-      if (settings.dither === 'bayer4') {
-        const bias = (BAYER4[y & 3][x & 3] / 16 - 0.5) * settings.ditherStrength
+      if (settings.dither === 'bayer4' || settings.dither === 'solid') {
+        const bias = (BAYER4[y & 3][x & 3] / 16 - 0.5) * settings.ditherStrength * (settings.dither === 'solid' ? SOLID_EDGE : 1)
         r += bias
         g += bias
         b += bias
@@ -294,6 +316,8 @@ export function quantize(image: RgbaImage, options: QuantizeOptions): QuantizeRe
       if (error) diffuse(error, width, height, x, y, wanted, rgb[index])
     }
   }
+
+  if (settings.removeStray) removeStrayDots(indices, width, height, 0)
 
   const report: LossReport = {
     colorsUsed: new Set(indices).size,
@@ -381,6 +405,13 @@ function gammaToOklab(r: number, g: number, b: number): Lab {
 }
 
 /**
+ * 'solid' dithers only this much of the way from one colour to the other, around
+ * the middle; everything nearer either one is that colour, flat. Wide enough to
+ * soften an edge by a few dots, narrow enough that an even sky stays even.
+ */
+const SOLID_EDGE = 0.22
+
+/**
  * What a dithered mix of two colours costs beyond its error: a pattern of two
  * far-apart colours (red dots on green for a brown) reads as noise, not as the
  * colour between them, so a pair is charged for how far apart it is, most at an
@@ -411,7 +442,9 @@ interface Pair {
  * - `floyd`: the pair whose *mixes* come closest (a pixel between black and
  *   white is a mid gray, not an error), then Floyd–Steinberg between those two
  *   only, so the dither survives the constraint.
- * - `bayer4`: the same pair, then an ordered pattern placing each pixel by how
+ * - `solid`: the pair of `none`, then the ordered pattern of `bayer4` squeezed
+ *   into the middle of the way between the two (`SOLID_EDGE`).
+ * - `bayer4`: the pair of `floyd`, then an ordered pattern placing each pixel by how
  *   far along the pair it falls.
  *
  * Mixes and dither error are in gamma-encoded RGB, not linear light. Linear
@@ -512,7 +545,7 @@ export function fitSpans(
         let bestCost = Infinity
         for (const candidate of pairs) {
           const cost =
-            dither === 'none'
+            dither === 'none' || dither === 'solid'
               ? splitCost(spanLab, span, lab[candidate.a], lab[candidate.b])
               : mixCost(spanLab, spanGamma, span, gamma[candidate.a], gamma[candidate.b], lab[candidate.a], lab[candidate.b])
           if (cost < bestCost) {
@@ -534,8 +567,9 @@ export function fitSpans(
           // also sees what its left neighbours in the span pushed on since.
           const here = gammaToOklab(unit(work[at * 3]), unit(work[at * 3 + 1]), unit(work[at * 3 + 2]))
           chosen = labDistance(here, lab[pair.a]) <= labDistance(here, lab[pair.b]) ? pair.a : pair.b
-        } else if (dither === 'bayer4') {
-          const t = mixFraction(spanGamma[i], gamma[pair.a], gamma[pair.b])
+        } else if (dither === 'bayer4' || dither === 'solid') {
+          const share = mixFraction(spanGamma[i], gamma[pair.a], gamma[pair.b])
+          const t = dither === 'solid' ? 0.5 + (share - 0.5) / SOLID_EDGE : share
           chosen = t > (BAYER4[y & 3][x & 3] + 0.5) / 16 ? pair.b : pair.a
         } else {
           chosen = labDistance(spanLab[i], lab[pair.a]) <= labDistance(spanLab[i], lab[pair.b]) ? pair.a : pair.b
